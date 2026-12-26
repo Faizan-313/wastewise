@@ -1,6 +1,7 @@
 import express from "express";
 import multer from "multer";
 import { analyzeItem, chatController } from "../controllers/chat.controllers.js";
+import { optionalAuth } from "../middleware/optional-auth.middleware.js";
 
 const router = express.Router();
 
@@ -11,6 +12,7 @@ const upload = multer({
     },
 });
 
+router.use(optionalAuth);
 router.post("/", upload.any(), analyzeItem);
 router.post("/:chatId", upload.any(), chatController);
 

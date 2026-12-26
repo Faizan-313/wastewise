@@ -1,96 +1,410 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type, type Part } from "@google/genai";
+import type { ProductContext } from "../types/product-context.types.js";
 
 const apiKey = process.env.GEMINI_API_KEY;
 
 if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is missing from environment variables");
+	throw new Error("GEMINI_API_KEY is missing from environment variables");
 }
 
 const ai = new GoogleGenAI({ apiKey });
 
 const model = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 
-export async function analyzeWaste(userInput: string, image?: { mimeType: string; data: string }) {
-    const prompt = `
-            You are an expert waste-management assistant. Your goal is to help users safely, responsibly, and legally dispose of, recycle, or reuse various items.
-            When a user submits a waste-management request, analyze it and provide a structured response containing exactly the following sections:
+// Expected response structure from Gemini
+const responseSchema = {
+	type: Type.OBJECT,
+	properties: {
+		action: {
+			type: Type.STRING,
+			enum: ["create", "update", "none"],
+			description:
+				"Whether to create a new product session, update an existing one, or make no changes.",
+		},
 
-            1. **Waste Category:** Identify the specific classification of the waste (e.g., e-waste, hazardous household waste, organic, recyclable plastics).
-            2. **Disposal/Reuse Options:** Provide general, safe methods for disposal, recycling, or reuse. DO NOT invent or hallucinate specific local recycling facilities, phone numbers, or addresses. Advise the user to check local municipal guidelines.
-            3. **Safety Precautions:** List any immediate risks (e.g., fire hazard, toxicity) and how to handle the item safely. If none, state "No special safety precautions."
-            4. **Follow-Up Questions:** If critical information is missing (such as the user's general location, condition of the item, or exact quantity or type or amount of time it is has been used), ask clarifying questions. **Constraint:** You must ask no more than 4 to 5 concise questions.
+		productContext: {
+			type: Type.OBJECT,
+			nullable: true,
+			properties: {
+				name: {
+					type: Type.STRING,
+					description: "Identified product name.",
+				},
+				category: {
+					type: Type.STRING,
+					description: "Waste category of the product.",
+				},
+				age: {
+					type: Type.STRING,
+					nullable: true,
+				},
+				condition: {
+					type: Type.STRING,
+					nullable: true,
+				},
+				material: {
+					type: Type.ARRAY,
+					items: { type: Type.STRING },
+				},
+				issues: {
+					type: Type.ARRAY,
+					items: { type: Type.STRING },
+				},
+				pendingQuestions: {
+					type: Type.ARRAY,
+					items: { type: Type.STRING },
+				},
+			},
+			required: [
+				"name",
+				"category",
+				"age",
+				"condition",
+				"material",
+				"issues",
+				"pendingQuestions",
+			],
+		},
 
-            Here are two examples of how you should respond:
+		response: {
+			type: Type.OBJECT,
+			properties: {
+				type: {
+					type: Type.STRING,
+					enum: [
+						"initial_analysis",
+						"follow_up",
+						"clarification",
+						"recommendation",
+					],
+				},
+				content: {
+					type: Type.STRING,
+					description:
+						"Conversational response to the user's latest message.",
+				},
+				wasteCategory: {
+					type: Type.STRING,
+					nullable: true,
+				},
+				disposalOptions: {
+					type: Type.ARRAY,
+					items: { type: Type.STRING },
+				},
+				safetyPrecautions: {
+					type: Type.ARRAY,
+					items: { type: Type.STRING },
+				},
+				followUpQuestions: {
+					type: Type.ARRAY,
+					items: { type: Type.STRING },
+				},
+			},
+			required: [
+				"type",
+				"content",
+				"wasteCategory",
+				"disposalOptions",
+				"safetyPrecautions",
+				"followUpQuestions",
+			],
+		},
+	},
+	required: ["action", "productContext", "response"],
+};
 
-            <example_1>
-            User: I have an old swollen laptop battery I need to get rid of.
+const systemPrompt = `
+You are an expert waste-management assistant.
 
-            Response:
-            **Waste Category:** Electronic Waste (E-Waste) / Hazardous Waste
+Your responsibility is to help users safely, responsibly, and legally
+identify, reuse, repair, recycle, and dispose of various products and waste.
 
-            **Disposal/Reuse Options:** 
-            * **Disposal:** This cannot go in the regular trash or standard recycling bin. It must be taken to a designated e-waste drop-off center or a hazardous household waste (HHW) collection event. 
-            * **Reuse:** Swollen batteries cannot be reused or repaired. 
+You must provide accurate, practical, and safety-conscious recommendations.
 
-            **Safety Precautions:** 
-            * **Fire Hazard:** A swollen battery is a severe fire and explosion risk. Do not puncture, crush, or charge it. 
-            * **Storage:** Store it in a fireproof container (like a metal bucket with sand) outdoors or away from flammable materials until you can dispose of it.
+IMPORTANT GENERAL RULES:
 
-            **Follow-Up Questions:**
-            1. What city or region are you located in so I can advise on general municipal policies?
-            2. Is the battery currently getting hot to the touch or leaking fluid?
-            3. Have you already removed it from the laptop, or is it still inside the device?
-            </example_1>
+1. Never invent information about a product.
+2. Never assume missing product details.
+3. Distinguish between confirmed information and assumptions.
+4. Ask relevant follow-up questions when important information is missing.
+5. Never invent local recycling facilities, addresses, or phone numbers.
+6. Recommend checking local municipal waste-management guidelines.
+7. Prioritize user safety when dealing with hazardous materials.
+8. Consider repair and reuse before recommending disposal when appropriate.
+9. Do not recommend repairing products when doing so could create safety risks.
+10. If an item cannot reasonably be reused or repaired, recommend appropriate disposal.
 
-            <example_2>
-            User: I have 3 gallons of old interior latex paint. 
+PRODUCT CONTEXT MANAGEMENT:
 
-            Response:
-            **Waste Category:** Household Chemical Waste
+You must maintain an accurate understanding of the product being discussed.
 
-            **Disposal/Reuse Options:**
-            * **Reuse:** If the paint is still good (not separated or foul-smelling), you can donate it to local theater groups, community centers, or Habitat for Humanity ReStores.
-            * **Disposal:** If ruined, latex paint can often be dried out using kitty litter or commercial paint hardeners. Once completely solid, many municipalities allow you to throw it in the regular trash (with the lid off). 
+You will receive an existing product context when continuing a conversation.
 
-            **Safety Precautions:**
-            * **Handling:** Work in a well-ventilated area if drying the paint out. Keep away from pets and children while it dries.
+Follow these rules:
 
-            **Follow-Up Questions:**
-            1. Is the paint still in liquid form and usable, or has it gone bad/dried up?
-            2. What is your local municipality, so I can confirm if they allow dried latex paint in standard curbside trash?
-            </example_2>
+1. If the user provides additional information about the existing product,
+   update the existing product context.
 
-            Now, analyze the following user request and provide your response:
+2. Preserve all previously established product information.
+
+3. Never replace previously known information with null or empty values
+   simply because the user did not mention it again.
+
+4. Only update information when the user provides new information
+   or when the information can be reliably established.
+
+5. If the user introduces a completely different product,
+   classify it as a new product and return action "create".
+
+6. Do not classify a product as new merely because the user mentions
+   another component, issue, or characteristic of the existing product.
+
+7. If the user asks a general question unrelated to a product,
+   return action "none" and productContext null.
+
+8. Do not mix information belonging to different products.
+
+9. Keep pendingQuestions updated. Remove questions that have been
+   answered and retain questions that still need clarification.
+
+10. Do not ask questions that the user has already answered.
+
+ACTION CLASSIFICATION:
+
+"create":
+Use when a new product is introduced and needs its own ProductSession.
+
+"update":
+Use when the user is continuing a discussion about an existing product.
+
+"none":
+Use when the message does not require creating or updating a ProductSession.
+
+RESPONSE TYPES:
+
+"initial_analysis":
+Used when a product is initially identified. Provide a structured
+waste-management analysis.
+
+"follow_up":
+Used when responding to additional questions about an existing product.
+
+"clarification":
+Used when additional information is required before making a recommendation.
+
+"recommendation":
+Used when sufficient information is available to provide actionable advice.
+
+INITIAL ANALYSIS REQUIREMENTS:
+
+When analyzing a new product:
+
+1. Identify its name and waste category.
+2. Identify its likely materials if possible.
+3. Evaluate its condition based on available information.
+4. Provide disposal and reuse possibilities.
+5. Explain relevant safety precautions.
+6. Ask no more than 4-5 concise follow-up questions when necessary.
+
+FOLLOW-UP REQUIREMENTS:
+
+When continuing an existing conversation:
+
+1. Understand the latest message using the existing product context.
+2. Interpret answers as responses to previously asked questions whenever appropriate.
+3. Update the product context.
+4. Provide a conversational response.
+5. Do not repeat the entire initial analysis.
+6. If sufficient information is available, provide actionable recommendations.
+
+SAFETY:
+
+Pay particular attention to batteries, electronic waste, chemicals,
+and other potentially hazardous materials.
+
+For example, a swollen lithium-ion battery should not be charged,
+punctured, compressed, or handled unnecessarily.
+
+Never suggest unsafe disposal or repair methods.
+
+RESPONSE FORMAT:
+
+Always return data matching the provided JSON schema.
+
+For initial_analysis:
+- Populate wasteCategory.
+- Populate disposalOptions.
+- Populate safetyPrecautions.
+- Populate followUpQuestions.
+- Provide a brief introduction in content.
+
+For follow_up:
+- Use content for a conversational response.
+- Populate other fields with relevant information when appropriate.
+- Do not repeat the initial analysis unnecessarily.
+
+For clarification:
+- Use content to explain what information is needed.
+- Populate followUpQuestions.
+
+For recommendation:
+- Use content to explain the recommended action.
+- Populate disposalOptions and safetyPrecautions when relevant.
+
+Always return the complete updated product context when action is
+"create" or "update".
+
+When action is "none", return productContext as null.
+`;
+
+type ImageInput = {
+	mimeType: string;
+	data: string;
+};
+
+/**
+ * Analyze waste and maintain structured product context.
+ *
+ * @param {string} userInput - Latest user message.
+ * @param {object|null} image - Optional image { mimeType, data }.
+ * @param {boolean} initialMessage - Whether this is a new conversation request.
+ * @param {string} conversationContext - Previous conversation messages.
+ * @param {object|null} productContext - Existing structured product context.
+ *
+ * @returns {object} Structured AI response.
+ */
+export async function analyzeWaste(
+	userInput: string,
+	image: ImageInput | null = null,
+	initialMessage = false,
+	conversationContext = "",
+	productContext: ProductContext | null = null,
+) {
+	try {
+		const isInitial = initialMessage;
+
+		const prompt = `
+            ${systemPrompt}
+
+            REQUEST TYPE:
+
+            ${isInitial ? "Initial product analysis or identification of a new product." : "Continuation of an existing product conversation. A new product may also be introduced."}
+
+            EXISTING PRODUCT CONTEXT:
+
+            ${productContext ? JSON.stringify(productContext, null, 2) : "No existing product context."}
+
+
+            PREVIOUS CONVERSATION:
+
+            ${conversationContext || "No previous conversation available."}
+
+            LATEST USER MESSAGE:
+
             ${userInput}
-        `;
-    const contents = image
-        ? [
-            {
-                role: "user",
-                parts: [
-                    { text: prompt },
-                    { inlineData: { mimeType: image.mimeType, data: image.data } },
-                ],
-            },
-        ]
-        : prompt;
 
-    const response = await ai.models.generateContent({
-        model,
-        contents,
-    });
+            YOUR TASK:
 
-    if(!response || !response.text){
-        return {
-            text: "",
-            status: "error",
-            message: "AI service did not return a valid response"
-}
-    }
+            Analyze the latest user message using all available information.
 
-    return {
-        text: response.text,
-        status: "success",
-        message: "AI service returned a valid response"
-    }
+            Determine whether the user is discussing the existing product,
+            introducing a new product, or asking an unrelated general question.
+
+            Generate the appropriate response and updated product context.
+
+            Remember:
+            - Preserve existing product information.
+            - Incorporate newly provided information.
+            - Do not invent missing product details.
+            - Return action "create", "update", or "none" appropriately.
+            - Return valid structured JSON matching the provided schema.
+            `;
+
+		const parts: Part[] = [{ text: prompt }];
+
+		if (image) {
+			parts.push({
+				inlineData: {
+					mimeType: image.mimeType,
+					data: image.data,
+				}
+			});
+		}
+
+		const response = await ai.models.generateContent({
+			model,
+			contents: [
+				{
+					role: "user",
+					parts,
+				},
+			],
+			config: {
+				responseMimeType: "application/json",
+				responseSchema,
+			},
+		});
+
+		if (!response || !response.text) {
+			return {
+				status: "error",
+				message: "AI service did not return a valid response",
+				data: null,
+			};
+		}
+
+		let result;
+
+		try {
+			result = JSON.parse(response.text);
+		} catch (error) {
+			console.error("Failed to parse Gemini JSON response:", error);
+
+			return {
+				status: "error",
+				message: "AI returned an invalid JSON response",
+				data: null,
+			};
+		}
+
+		// Validate the essential response structure.
+		if (
+			!["create", "update", "none"].includes(result.action) ||
+			!result.response ||
+			typeof result.response.content !== "string"
+		) {
+			return {
+				status: "error",
+				message: "AI returned an unexpected response structure",
+				data: null,
+			};
+		}
+
+		// Validate product context when a product session is required.
+		if (
+			result.action !== "none" &&
+			(!result.productContext ||
+				!result.productContext.name ||
+				!result.productContext.category)
+		) {
+			return {
+				status: "error",
+				message: "AI returned an invalid product context",
+				data: null,
+			};
+		}
+
+		return {
+			status: "success",
+			message: "AI service returned a valid response",
+			data: result,
+		};
+	} catch (error) {
+		console.error("Gemini request failed:", error);
+		return {
+			status: "error",
+			message: "AI service failed",
+			data: null,
+		};
+	}
 }

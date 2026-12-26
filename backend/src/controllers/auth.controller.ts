@@ -38,6 +38,7 @@ const validateEmailAndPassword = (email: string, password: string) => {
 // @route POST /api/auth/login
 const login: RequestHandler = async (req, res, next) => {
     try {
+        console.log("login", req.body)
         const { email, password } = req.body;
 
         if(!email || email.trim() === "" || !password || password.trim() === ""){
@@ -73,9 +74,17 @@ const login: RequestHandler = async (req, res, next) => {
 
         res.cookie("refreshToken", refreshToken, options);
         res.cookie("accessToken", accessToken, options);
-        return res.status(200);
+        return res.status(200).json({
+            message: "Logged in successfully",
+            user: {
+                id: String(user._id),
+                name: user.name,
+                email: user.email,
+            },
+        });
 
     }catch (error){
+        console.log(error)
         return next(new HttpError(500, "INTERNAL_SERVER_ERROR", "An error occurred while processing the login request"));
     }
 }
@@ -137,7 +146,8 @@ const logout: RequestHandler = async (req, res, next) => {
             return next(new HttpError(500, "INTERNAL_SERVER_ERROR", "Failed to logout user"));
         }
 
-        res.clearCookie('refreshToken');
+        res.clearCookie("refreshToken", { path: "/" });
+        res.clearCookie("accessToken", { path: "/" });
         return res.status(200).json({ message: "Logged out successfully" });
     } catch (error) {
         return next(new HttpError(500, "INTERNAL_SERVER_ERROR", "An error occurred while processing the logout request"));
@@ -165,7 +175,7 @@ const refreshTokens: RequestHandler = async (req, res, next) => {
 
         res.cookie("refreshToken", newRefreshToken, options);
         res.cookie("accessToken", accessToken, options);
-        return res.status(200);
+        return res.status(200).json({ message: "Tokens refreshed successfully" });
 
 
     } catch (error) {
