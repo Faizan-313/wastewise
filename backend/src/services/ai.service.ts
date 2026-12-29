@@ -117,7 +117,7 @@ const systemPrompt = `
 You are an expert waste-management assistant.
 
 Your responsibility is to help users safely, responsibly, and legally
-identify, reuse, repair, recycle, and dispose of various products and waste.
+identify, reuse, repair, recycle and dispose of various products and waste.
 
 You must provide accurate, practical, and safety-conscious recommendations.
 
@@ -401,6 +401,152 @@ export async function analyzeWaste(
 		};
 	} catch (error) {
 		console.error("Gemini request failed:", error);
+		return {
+			status: "error",
+			message: "AI service failed",
+			data: null,
+		};
+	}
+}
+
+const donationResponseSchema = {
+	type: Type.OBJECT,
+	properties: {
+		match: {
+			type: Type.BOOLEAN,
+			description:
+				"True if the submitted item details (and image, when provided) are consistent and plausible for donation.",
+		},
+		confidence: {
+			type: Type.STRING,
+			enum: ["high", "medium", "low"],
+			description: "Confidence level of the assessment.",
+		},
+		reason: {
+			type: Type.STRING,
+			description:
+				"Brief explanation of why the donation details match or do not match.",
+		},
+	},
+	required: ["match", "confidence", "reason"],
+};
+
+export interface DonationAnalysisResult {
+	match: boolean;
+	confidence: "high" | "medium" | "low";
+	reason: string;
+}
+
+export type AnalyzeDonationResponse =
+	| {
+			status: "success";
+			message: string;
+			data: DonationAnalysisResult;
+	  }
+	| {
+			status: "error";
+			message: string;
+			data: null;
+	  };
+
+export async function analyzeDonation(
+	itemType: string,
+	conditionType: string,
+	conditionDescription: string,
+	image: ImageInput | null = null,
+): Promise<AnalyzeDonationResponse> {
+	try {
+		const prompt = `
+            You are a donation-verification assistant for WasteWise.
+
+            Check whether the user's donation details are internally consistent and,
+            if an image is attached, whether the image matches the described item and condition.
+
+            ITEM DETAILS:
+            - Item Type: ${itemType}
+            - Condition: ${conditionType}
+            - Description: ${conditionDescription}
+
+            RULES:
+            1. Return match=true when the details are consistent with each other and with the image (if provided).
+            2. Return match=false when there is a clear contradiction (for example, description mentions a broken phone while itemType is clothing, or image shows a completely different item or severely worse condition than stated).
+            3. If no image is provided, evaluate internal consistency of the text fields only.
+            4. Keep reason concise and objective.
+            5. Return valid JSON matching the schema.
+        `;
+
+		const parts: Part[] = [{ text: prompt }];
+		if (image) {
+			parts.push({
+				inlineData: {
+					mimeType: image.mimeType,
+					data: image.data,
+				},
+			});
+		}
+
+		const response = await ai.models.generateContent({
+			model,
+			contents: [
+				{
+					role: "user",
+					parts,
+				},
+			],
+			config: {
+				responseMimeType: "application/json",
+				responseSchema: donationResponseSchema,
+			},
+		});
+
+		if (!response || !response.text) {
+			return {
+				status: "error",
+				message: "AI service did not return a valid response",
+				data: null,
+			};
+		}
+
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(response.text);
+		} catch (error) {
+			console.error("Failed to parse Gemini donation JSON response:", error);
+			return {
+				status: "error",
+				message: "AI returned an invalid JSON response",
+				data: null,
+			};
+		}
+
+		if (
+			typeof parsed !== "object" ||
+			parsed === null ||
+			!("match" in parsed) ||
+			typeof parsed.match !== "boolean" ||
+			!("reason" in parsed) ||
+			typeof parsed.reason !== "string" ||
+			!("confidence" in parsed) ||
+			!["high", "medium", "low"].includes(String(parsed.confidence))
+		) {
+			return {
+				status: "error",
+				message: "AI returned an unexpected donation verification structure",
+				data: null,
+			};
+		}
+
+		return {
+			status: "success",
+			message: "AI service returned a valid response",
+			data: {
+				match: parsed.match,
+				confidence: parsed.confidence as "high" | "medium" | "low",
+				reason: parsed.reason,
+			},
+		};
+	} catch (error) {
+		console.error("Gemini donation verification failed:", error);
 		return {
 			status: "error",
 			message: "AI service failed",

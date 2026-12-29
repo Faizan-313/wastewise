@@ -266,6 +266,7 @@ const handleRequestError = (error: unknown, next: Parameters<RequestHandler>[2],
 	return next(new HttpError(500, "INTERNAL_SERVER_ERROR", "An error occurred while processing the chat request"));
 };
 
+//handle the first chat request
 const analyzeItem: RequestHandler = async (req, res, next) => {
 	try {
 		const userId = getAuthenticatedUserId(req);

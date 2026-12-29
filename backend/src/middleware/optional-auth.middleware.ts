@@ -4,6 +4,8 @@ import type { RequestHandler } from "express";
 
 import { HttpError } from "../lib/http-error.js";
 
+const VALID_ROLES = new Set(["admin", "employee", "user"]);
+
 export const optionalAuth: RequestHandler = (req, _res, next) => {
 	const authorization = req.get("authorization");
 	const bearerMatch = authorization?.match(/^Bearer\s+(.+)$/i);
@@ -40,7 +42,12 @@ export const optionalAuth: RequestHandler = (req, _res, next) => {
 			return next(new HttpError(401, "UNAUTHORIZED", "Invalid access token"));
 		}
 
-		req.user = { id: payload._id };
+		const role =
+			typeof payload.role === "string" && VALID_ROLES.has(payload.role)
+				? (payload.role as "admin" | "employee" | "user")
+				: undefined;
+
+		req.user = role ? { id: payload._id, role } : { id: payload._id };
 		return next();
 	} catch {
 		return next(new HttpError(401, "UNAUTHORIZED", "Invalid or expired access token"));

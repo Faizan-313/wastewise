@@ -1,29 +1,32 @@
 declare global {
-    namespace Express {
-        interface Request {
-            user?: { id: string };
-        }
-    }
+	namespace Express {
+		interface Request {
+			user?: {
+				id: string;
+				role?: "admin" | "employee" | "user";
+			};
+		}
+	}
 }
 
 type UploadedFile = Express.Multer.File;
 
-type InputPart = | 
-    {
-        type: "text";
-        value: string;
-    }| 
-    {
-        type: "audio";
-        file: UploadedFile;
-    } | 
-    {
-        type: "image";
-        file: UploadedFile;
-    };
+type InputPart =
+	| {
+			type: "text";
+			value: string;
+	  }
+	| {
+			type: "audio";
+			file: UploadedFile;
+	  }
+	| {
+			type: "image";
+			file: UploadedFile;
+	  };
 
 interface NormalizedInput {
-    parts: InputPart[];
+	parts: InputPart[];
 }
 
 export type { InputPart, NormalizedInput, UploadedFile };
