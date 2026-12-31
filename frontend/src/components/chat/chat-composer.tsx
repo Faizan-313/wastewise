@@ -3,6 +3,7 @@
 import {
 	useEffect,
 	useRef,
+	useState,
 	type ChangeEvent,
 	type FormEvent,
 	type KeyboardEvent,
@@ -12,6 +13,7 @@ import {
 	ImagePlus,
 	Loader2,
 	Mic,
+	Plus,
 	Square,
 	Upload,
 	X,
@@ -66,6 +68,8 @@ export function ChatComposer({
 	onClearAudio,
 	onToggleRecording,
 }: ChatComposerProps) {
+	const [menuOpen, setMenuOpen] = useState(false);
+	const menuRef = useRef<HTMLDivElement | null>(null);
 	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 	const imageInputRef = useRef<HTMLInputElement | null>(null);
 	const audioInputRef = useRef<HTMLInputElement | null>(null);
@@ -78,6 +82,26 @@ export function ChatComposer({
 		el.style.height = `${nextHeight}px`;
 	}, [value]);
 
+	useEffect(() => {
+		if (!menuOpen) return;
+		function handleOutside(event: MouseEvent) {
+			if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+				setMenuOpen(false);
+			}
+		}
+		function handleEsc(event: KeyboardEvent | globalThis.KeyboardEvent) {
+			if (event.key === "Escape") {
+				setMenuOpen(false);
+			}
+		}
+		document.addEventListener("mousedown", handleOutside);
+		window.addEventListener("keydown", handleEsc);
+		return () => {
+			document.removeEventListener("mousedown", handleOutside);
+			window.removeEventListener("keydown", handleEsc);
+		};
+	}, [menuOpen]);
+
 	const hasAttachment = Boolean(imageFile || audioBlob);
 	const canSubmit =
 		!disabled &&
@@ -88,6 +112,7 @@ export function ChatComposer({
 	function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!canSubmit) return;
+		setMenuOpen(false);
 		onSubmit();
 		textareaRef.current?.focus();
 	}
@@ -96,6 +121,7 @@ export function ChatComposer({
 		if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
 			event.preventDefault();
 			if (canSubmit) {
+				setMenuOpen(false);
 				onSubmit();
 			}
 		}
@@ -215,8 +241,9 @@ export function ChatComposer({
 					<button
 						type="button"
 						onClick={onToggleRecording}
-						className="cursor-pointer rounded-lg bg-destructive px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+						className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-destructive px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
 					>
+						<Square aria-hidden="true" className="size-3 fill-current" />
 						Stop recording
 					</button>
 				</div>
@@ -244,55 +271,116 @@ export function ChatComposer({
 			</div>
 
 			<div className="flex items-center justify-between gap-2 px-3 pt-1.5 pb-3">
-				<div className="flex items-center gap-1">
+				{/* Compact expandable attachment/tools menu */}
+				<div ref={menuRef} className="relative">
 					<button
 						type="button"
-						onClick={() => imageInputRef.current?.click()}
-						disabled={disabled || isSending || isRecording}
-						aria-label="Upload an image"
-						title="Upload an image (JPEG, PNG, WebP, GIF, HEIC — max 10 MB)"
-						className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-(--page-muted) transition-colors hover:bg-(--page-surface-subtle) hover:text-(--page-foreground) active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--page-accent) disabled:cursor-not-allowed disabled:opacity-45"
-					>
-						<ImagePlus aria-hidden="true" className="size-5" />
-						<span className="hidden sm:inline">Photo</span>
-					</button>
-
-					<button
-						type="button"
-						onClick={onToggleRecording}
+						onClick={() => setMenuOpen((prev) => !prev)}
 						disabled={disabled || isSending}
-						aria-label={isRecording ? "Stop voice recording" : "Record voice message"}
-						aria-pressed={isRecording}
-						title={isRecording ? "Stop recording" : "Voice input"}
-						className={`inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--page-accent) disabled:cursor-not-allowed disabled:opacity-45 ${
-							isRecording
-								? "bg-(--page-danger-bg) text-(--page-danger-text)"
-								: "text-(--page-muted) hover:bg-(--page-surface-subtle) hover:text-(--page-foreground)"
+						aria-label="Add photo or voice input"
+						aria-haspopup="menu"
+						aria-expanded={menuOpen}
+						title="Add photo, voice note, or audio file"
+						className={`inline-flex size-10 cursor-pointer items-center justify-center rounded-xl border transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--page-accent) disabled:cursor-not-allowed disabled:opacity-45 ${
+							menuOpen
+								? "border-(--page-accent)/50 bg-(--page-chip) text-(--page-accent-text)"
+								: "border-(--page-border) bg-(--page-bg) text-(--page-muted) hover:border-(--page-border-strong) hover:bg-(--page-chip) hover:text-(--page-foreground)"
 						}`}
 					>
-						{isRecording ? (
-							<>
-								<Square aria-hidden="true" className="size-4 fill-current" />
-								<span className="hidden sm:inline">Stop</span>
-							</>
-						) : (
-							<>
-								<Mic aria-hidden="true" className="size-5" />
-								<span className="hidden sm:inline">Voice</span>
-							</>
-						)}
+						<Plus
+							aria-hidden="true"
+							className={`size-5 transition-transform duration-150 ${
+								menuOpen ? "rotate-45" : ""
+							}`}
+						/>
 					</button>
 
-					<button
-						type="button"
-						onClick={() => audioInputRef.current?.click()}
-						disabled={disabled || isSending || isRecording}
-						aria-label="Upload an audio file"
-						title="Upload audio file (MP3, WAV, OGG, M4A, WebM — max 10 MB)"
-						className="inline-flex size-10 cursor-pointer items-center justify-center rounded-xl text-(--page-muted) transition-colors hover:bg-(--page-surface-subtle) hover:text-(--page-foreground) active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--page-accent) disabled:cursor-not-allowed disabled:opacity-45"
-					>
-						<Upload aria-hidden="true" className="size-[19px]" />
-					</button>
+					{menuOpen && (
+						<div
+							role="menu"
+							aria-label="Attachment and input options"
+							className="absolute bottom-12 left-0 z-30 w-64 overflow-hidden rounded-2xl border border-(--page-border) bg-(--page-surface) p-1.5 shadow-lg shadow-black/10 dark:shadow-black/40"
+						>
+							<button
+								type="button"
+								role="menuitem"
+								disabled={disabled || isSending || isRecording}
+								onClick={() => {
+									setMenuOpen(false);
+									imageInputRef.current?.click();
+								}}
+								className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-(--page-chip) disabled:opacity-50"
+							>
+								<span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--page-surface-subtle) text-(--page-accent-text)">
+									<ImagePlus aria-hidden="true" className="size-4" />
+								</span>
+								<div className="min-w-0">
+									<p className="text-sm font-medium text-(--page-foreground)">
+										Upload photo
+									</p>
+									<p className="text-[11px] text-(--page-faint)">
+										JPEG, PNG, WebP · max 10 MB
+									</p>
+								</div>
+							</button>
+
+							<button
+								type="button"
+								role="menuitem"
+								disabled={disabled || isSending}
+								onClick={() => {
+									setMenuOpen(false);
+									onToggleRecording();
+								}}
+								className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-(--page-chip) disabled:opacity-50"
+							>
+								<span
+									className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+										isRecording
+											? "bg-(--page-danger-bg) text-(--page-danger-text)"
+											: "bg-(--page-surface-subtle) text-(--page-accent-text)"
+									}`}
+								>
+									{isRecording ? (
+										<Square aria-hidden="true" className="size-3.5 fill-current" />
+									) : (
+										<Mic aria-hidden="true" className="size-4" />
+									)}
+								</span>
+								<div className="min-w-0">
+									<p className="text-sm font-medium text-(--page-foreground)">
+										{isRecording ? "Stop recording" : "Record voice note"}
+									</p>
+									<p className="text-[11px] text-(--page-faint)">
+										Transcribe using your microphone
+									</p>
+								</div>
+							</button>
+
+							<button
+								type="button"
+								role="menuitem"
+								disabled={disabled || isSending || isRecording}
+								onClick={() => {
+									setMenuOpen(false);
+									audioInputRef.current?.click();
+								}}
+								className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-(--page-chip) disabled:opacity-50"
+							>
+								<span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-(--page-surface-subtle) text-(--page-accent-text)">
+									<Upload aria-hidden="true" className="size-4" />
+								</span>
+								<div className="min-w-0">
+									<p className="text-sm font-medium text-(--page-foreground)">
+										Upload audio file
+									</p>
+									<p className="text-[11px] text-(--page-faint)">
+										MP3, WAV, OGG, M4A, WebM
+									</p>
+								</div>
+							</button>
+						</div>
+					)}
 				</div>
 
 				<div className="flex items-center gap-3">

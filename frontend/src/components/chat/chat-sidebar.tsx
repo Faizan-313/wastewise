@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
 	Check,
+	HeartHandshake,
 	Leaf,
 	Loader2,
 	LogOut,
@@ -13,10 +14,12 @@ import {
 	Search,
 	Settings,
 	Trash2,
+	Users,
 	X,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { getRoleLabel } from "@/lib/api/auth";
 import type { StoredConversation } from "@/lib/storage/conversations";
 
 interface ChatSidebarProps {
@@ -69,7 +72,9 @@ export function ChatSidebar({
 	onSelectChat,
 	onDeleteChat,
 }: ChatSidebarProps) {
-	const { user, isAuthenticated, logout } = useAuth();
+	const { user, role, isAuthenticated, canCreateEmployees, logout } = useAuth();
+	const canAccessTeam = canCreateEmployees;
+	const showHistoryList = !isAuthenticated || role === "user";
 	const [searchQuery, setSearchQuery] = useState("");
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 	const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -198,9 +203,18 @@ export function ChatSidebar({
 				)}
 			</div>
 
-			{/* Conversation List */}
+			{/* Conversation List (hidden for employees & admins) */}
 			<div className="ww-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-				{isLoadingHistory ? (
+				{!showHistoryList ? (
+					<div className="space-y-2 px-2 py-4 text-sm text-(--page-soft)">
+						<p className="font-medium text-(--page-foreground)">
+							Staff session
+						</p>
+						<p className="text-xs leading-5 text-(--page-faint)">
+							Personal chat history is only shown for user accounts. Use the links below to return to your workspace.
+						</p>
+					</div>
+				) : isLoadingHistory ? (
 					<div className="space-y-2.5 px-1 py-2" aria-label="Loading chat history">
 						<div className="h-3.5 w-20 animate-pulse rounded bg-(--page-border)" />
 						<div className="h-10 w-full animate-pulse rounded-xl bg-(--page-surface)" />
@@ -340,15 +354,43 @@ export function ChatSidebar({
 									{getUserInitials(user.name)}
 								</span>
 								<div className="min-w-0 flex-1">
-									<p className="truncate text-[15px] font-semibold text-(--page-foreground)">
-										{user.name}
-									</p>
+									<div className="flex items-center gap-1.5">
+										<p className="truncate text-[15px] font-semibold text-(--page-foreground)">
+											{user.name}
+										</p>
+										{role && role !== "user" && (
+											<span className="shrink-0 rounded-full bg-(--page-chip) px-2 py-0.5 text-[10px] font-semibold text-(--page-accent-text)">
+												{getRoleLabel(role, user.department)}
+											</span>
+										)}
+									</div>
 									<p className="truncate text-xs text-(--page-faint)">
 										{user.email}
 									</p>
 								</div>
 							</Link>
 							<ThemeToggle className="size-9.5 rounded-xl" />
+						</div>
+
+						<div className="flex items-center gap-2">
+							<Link
+								href="/donations"
+								onClick={onCloseMobile}
+								className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-(--page-border) bg-(--page-surface) px-2.5 text-xs font-medium text-(--page-muted) transition-colors hover:bg-(--page-chip) hover:text-(--page-foreground)"
+							>
+								<HeartHandshake aria-hidden="true" className="size-3.5" />
+								<span>Donations</span>
+							</Link>
+							{canAccessTeam && (
+								<Link
+									href="/team"
+									onClick={onCloseMobile}
+									className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-(--page-border) bg-(--page-surface) px-2.5 text-xs font-medium text-(--page-muted) transition-colors hover:bg-(--page-chip) hover:text-(--page-foreground)"
+								>
+									<Users aria-hidden="true" className="size-3.5" />
+									<span>Team</span>
+								</Link>
+							)}
 						</div>
 
 						<div className="flex items-center gap-2">

@@ -189,7 +189,7 @@ const persistAuthenticatedTurn = async (
 			chat = await Chat.findOneAndUpdate(
 				{ _id: conversationId, userId },
 				{ $push: { messages: { $each: messages } } },
-				{ new: true },
+                { returnDocument: 'after' },
 			);
 		} catch (error) {
 			if (audioAsset) {
@@ -251,7 +251,7 @@ const persistProductContext = async (
 	const updatedSession = await ProductSession.findOneAndUpdate(
 		{ userId, conversationId, status: "active" },
 		{ $set: { productContext } },
-		{ new: true, sort: { updatedAt: -1 } },
+		{ returnDocument: 'after', sort: { updatedAt: -1 } },
 	);
 	if (!updatedSession) {
 		await ProductSession.create({ userId, conversationId, productContext });

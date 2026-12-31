@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
-import { ProtectedRoute } from "@/components/auth/route-guard";
+import { RoleGuard } from "@/components/auth/route-guard";
 import { HistoryClient } from "@/components/history/history-client";
 
 export const metadata: Metadata = {
@@ -10,10 +10,10 @@ export const metadata: Metadata = {
 
 export default function HistoryPage() {
 	return (
-		<ProtectedRoute>
+		<RoleGuard allowedRoles={["user"]}>
 			<AppShell>
 				<HistoryClient />
 			</AppShell>
-		</ProtectedRoute>
+		</RoleGuard>
 	);
 }

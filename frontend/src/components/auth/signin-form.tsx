@@ -11,7 +11,12 @@ import {
 import { useAuth } from "@/components/auth/auth-context";
 import { useAppToast } from "@/components/toast-provider";
 import { Button } from "@/components/ui/button";
-import { getAuthErrorMessage, loginUser } from "@/lib/api/auth";
+import {
+	getAuthErrorMessage,
+	getRoleLabel,
+	loginUser,
+	normalizeRole,
+} from "@/lib/api/auth";
 import {
 	validateEmail,
 	validateSignInPassword,
@@ -92,20 +97,29 @@ export function SignInForm() {
 		setIsSubmitting(true);
 		try {
 			const response = await loginUser({ email, password });
+			const resolvedRole = normalizeRole(response.user?.role);
 			if (response.user) {
-				setAuthenticatedUser(response.user);
+				setAuthenticatedUser({
+					...response.user,
+					role: resolvedRole,
+				});
 			} else {
 				setAuthenticatedUser({
 					name: email.split("@")[0] || "WasteWise User",
 					email: email.trim(),
+					role: resolvedRole,
 				});
 			}
 			toast.success(
 				"Welcome back",
-				"You are now signed in to WasteWise.",
+				`Signed in as ${getRoleLabel(resolvedRole, response.user?.department)}.`,
 				"auth-signin-status",
 			);
-			router.push("/handle-item");
+			router.push(
+				resolvedRole === "admin" || resolvedRole === "employee"
+					? "/dashboard"
+					: "/handle-item",
+			);
 			router.refresh();
 		} catch (error) {
 			const message = getAuthErrorMessage(error, "login");

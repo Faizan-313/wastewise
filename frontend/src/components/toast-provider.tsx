@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Toast } from "@base-ui/react/toast";
 import {
 	AlertCircle,
@@ -136,6 +136,11 @@ export function AppToastProvider({
 
 export function useAppToast() {
 	const manager = Toast.useToastManager<ToastCustomData>();
+	const managerRef = useRef(manager);
+
+	useEffect(() => {
+		managerRef.current = manager;
+	}, [manager]);
 
 	const show = useCallback(
 		({
@@ -147,7 +152,7 @@ export function useAppToast() {
 		}: ShowToastOptions) => {
 			const dedupeId = id ?? `${variant}:${title}:${description ?? ""}`;
 
-			return manager.add({
+			return managerRef.current.add({
 				id: dedupeId,
 				title,
 				description,
@@ -157,7 +162,7 @@ export function useAppToast() {
 				data: { variant },
 			});
 		},
-		[manager],
+		[],
 	);
 
 	return useMemo(

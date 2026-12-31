@@ -2,13 +2,23 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { LogOut, Mail, MessageSquare, ShieldCheck, User } from "lucide-react";
+import {
+	BadgeCheck,
+	HeartHandshake,
+	LogOut,
+	Mail,
+	MessageSquare,
+	ShieldCheck,
+	User,
+	Users,
+} from "lucide-react";
 import { useAuth } from "@/components/auth/auth-context";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { getRoleLabel } from "@/lib/api/auth";
 
 export function ProfileClient() {
-	const { user, logout } = useAuth();
+	const { user, role, canCreateEmployees, logout } = useAuth();
 	const [confirmLogout, setConfirmLogout] = useState(false);
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -34,7 +44,7 @@ export function ProfileClient() {
 					</p>
 				</div>
 				<Link
-					href="/handle-item"
+					href={role === "user" ? "/handle-item" : "/dashboard"}
 					className={buttonVariants({
 						variant: "outline",
 						size: "default",
@@ -42,7 +52,7 @@ export function ProfileClient() {
 					})}
 				>
 					<MessageSquare aria-hidden="true" className="size-4" />
-					Back to Chat
+					{role === "user" ? "Back to Chat" : "Back to Dashboard"}
 				</Link>
 			</div>
 
@@ -68,6 +78,44 @@ export function ProfileClient() {
 						<p className="truncate text-sm font-semibold text-(--page-foreground)">
 							{user?.email ?? "—"}
 						</p>
+					</div>
+				</div>
+
+				<div className="flex items-center gap-3.5 px-5 py-4">
+					<span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-(--page-chip) text-(--page-accent-text)">
+						<BadgeCheck aria-hidden="true" className="size-4" />
+					</span>
+					<div className="min-w-0 flex-1">
+						<p className="text-xs text-(--page-soft)">Account role</p>
+						<span className="mt-0.5 inline-flex rounded-full border border-(--page-accent)/25 bg-(--page-chip) px-2.5 py-0.5 text-xs font-semibold text-(--page-accent-text)">
+							{getRoleLabel(role ?? "user", user?.department)}
+						</span>
+					</div>
+					<div className="flex flex-wrap items-center gap-2">
+						<Link
+							href="/donations"
+							className={buttonVariants({
+								variant: "outline",
+								size: "xs",
+								className: "h-8 rounded-lg px-2.5 text-xs",
+							})}
+						>
+							<HeartHandshake aria-hidden="true" className="size-3.5" />
+							{role === "user" ? "Donate" : "Manage Donations"}
+						</Link>
+						{canCreateEmployees && (
+							<Link
+								href="/team"
+								className={buttonVariants({
+									variant: "outline",
+									size: "xs",
+									className: "h-8 rounded-lg px-2.5 text-xs",
+								})}
+							>
+								<Users aria-hidden="true" className="size-3.5" />
+								Team
+							</Link>
+						)}
 					</div>
 				</div>
 

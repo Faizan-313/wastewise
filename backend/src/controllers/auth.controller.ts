@@ -148,12 +148,29 @@ const isTransactionUnsupportedError = (error: unknown): boolean => {
 	if (typeof error !== "object" || error === null) {
 		return false;
 	}
-	const err = error as { code?: unknown; codeName?: unknown; message?: unknown };
-	return (
+	const err = error as {
+		code?: unknown;
+		codeName?: unknown;
+		message?: unknown;
+		originalError?: unknown;
+		errorResponse?: unknown;
+	};
+	const message =
+		typeof err.message === "string" ? err.message.toLowerCase() : "";
+
+	if (
 		err.code === 20 ||
 		err.codeName === "IllegalOperation" ||
-		(typeof err.message === "string" &&
-			err.message.toLowerCase().includes("replica set"))
+		message.includes("replica set") ||
+		message.includes("transaction numbers") ||
+		message.includes("does not support retryable writes")
+	) {
+		return true;
+	}
+
+	return (
+		isTransactionUnsupportedError(err.originalError) ||
+		isTransactionUnsupportedError(err.errorResponse)
 	);
 };
 
@@ -504,7 +521,7 @@ const logout: RequestHandler = async (req, res, next) => {
 		const user = await User.findOneAndUpdate(
 			{ refreshToken: tokenHash },
 			{ $set: { refreshToken: null } },
-			{ new: true },
+            { returnDocument: 'after' },
 		);
 
 		if (!user) {
@@ -586,7 +603,7 @@ const refreshTokens: RequestHandler = async (req, res, next) => {
 		const rotated = await User.findOneAndUpdate(
 			{ _id: user._id, refreshToken: oldHash },
 			{ $set: { refreshToken: newHash } },
-			{ new: true },
+			{ returnDocument: 'after' },
 		);
 
 		if (!rotated) {

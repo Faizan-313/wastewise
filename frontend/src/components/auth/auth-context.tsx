@@ -11,23 +11,36 @@ import {
 import { useRouter } from "next/navigation";
 import { useAppToast } from "@/components/toast-provider";
 import {
+	canRegisterEmployees,
+	isHrEmployee,
 	logoutUser,
+	normalizeRole,
 	refreshAuthSession,
 	type AuthUser,
+	type UserRole,
 } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
 export interface SessionUser {
+	id?: string;
 	name: string;
 	email: string;
+	role: UserRole;
+	department?: string;
+	designation?: string;
 }
 
 interface AuthContextValue {
 	user: SessionUser | null;
+	role: UserRole | null;
 	status: AuthStatus;
 	isAuthenticated: boolean;
+	isAdmin: boolean;
+	isEmployee: boolean;
+	isHr: boolean;
+	canCreateEmployees: boolean;
 	setAuthenticatedUser: (user: AuthUser | SessionUser) => void;
 	logout: () => Promise<void>;
 	clearLocalSession: () => void;
@@ -55,9 +68,20 @@ function readStoredUser(): SessionUser | null {
 			typeof (parsed as { name: unknown }).name === "string" &&
 			typeof (parsed as { email: unknown }).email === "string"
 		) {
+			const record = parsed as Record<string, unknown>;
 			return {
-				name: (parsed as { name: string }).name,
-				email: (parsed as { email: string }).email,
+				id: typeof record.id === "string" ? record.id : undefined,
+				name: record.name as string,
+				email: record.email as string,
+				role: normalizeRole(record.role),
+				department:
+					typeof record.department === "string"
+						? record.department.trim().toLowerCase()
+						: undefined,
+				designation:
+					typeof record.designation === "string"
+						? record.designation.trim()
+						: undefined,
 			};
 		}
 		return null;
@@ -134,8 +158,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const setAuthenticatedUser = useCallback(
 		(nextUser: AuthUser | SessionUser) => {
 			const sanitized: SessionUser = {
+				id: nextUser.id,
 				name: nextUser.name,
 				email: nextUser.email,
+				role: normalizeRole(nextUser.role),
+				department:
+					typeof nextUser.department === "string" && nextUser.department.trim()
+						? nextUser.department.trim().toLowerCase()
+						: undefined,
+				designation:
+					typeof nextUser.designation === "string" && nextUser.designation.trim()
+						? nextUser.designation.trim()
+						: undefined,
 			};
 			writeStoredUser(sanitized);
 			setUser(sanitized);
@@ -181,8 +215,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const value = useMemo<AuthContextValue>(
 		() => ({
 			user,
+			role: user?.role ?? null,
 			status,
 			isAuthenticated: status === "authenticated" && user !== null,
+			isAdmin: status === "authenticated" && user?.role === "admin",
+			isEmployee: status === "authenticated" && user?.role === "employee",
+			isHr: status === "authenticated" && isHrEmployee(user),
+			canCreateEmployees:
+				status === "authenticated" && canRegisterEmployees(user),
 			setAuthenticatedUser,
 			logout,
 			clearLocalSession,

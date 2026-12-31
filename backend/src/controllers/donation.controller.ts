@@ -481,7 +481,7 @@ const donationStatusUpdate: RequestHandler = async (req, res, next) => {
 			{
 				$set: { "donations.$.status": nextStatus },
 			},
-			{ new: true },
+            { returnDocument: 'after' },
 		);
 
 		if (!updatedDoc) {

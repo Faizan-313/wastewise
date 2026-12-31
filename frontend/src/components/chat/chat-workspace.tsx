@@ -31,6 +31,7 @@ import {
 import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAppToast } from "@/components/toast-provider";
+import { UserMenu } from "@/components/user-menu";
 import {
 	getConversationErrorMessage,
 	isAuthExpiredError,
@@ -802,7 +803,7 @@ export function ChatWorkspace() {
 						</div>
 					</div>
 
-					<div className="flex shrink-0 items-center gap-2">
+					<div className="flex shrink-0 items-center gap-2.5">
 						<button
 							type="button"
 							onClick={handleNewChat}
@@ -816,15 +817,19 @@ export function ChatWorkspace() {
 							<span className="hidden sm:inline">New Chat</span>
 						</button>
 
-						{!sidebarOpenDesktop && (
-							<div className="hidden md:block">
-								<ThemeToggle className="size-9.5 rounded-xl" />
-							</div>
-						)}
+						<ThemeToggle className="size-9.5 rounded-xl" />
 
-						<div className="md:hidden">
-							<ThemeToggle className="size-9.5 rounded-xl" />
-						</div>
+						{isAuthenticated ? (
+							<UserMenu compact />
+						) : (
+							<Link
+								href="/auth/signin"
+								className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-(--page-border) bg-(--page-surface) px-3.5 text-sm font-medium text-(--page-foreground) transition-colors hover:bg-(--page-chip)"
+							>
+								<LogIn aria-hidden="true" className="size-4 text-(--page-accent-text)" />
+								<span>Sign in</span>
+							</Link>
+						)}
 					</div>
 				</header>
 
